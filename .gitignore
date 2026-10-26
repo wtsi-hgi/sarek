@@ -8,3 +8,6 @@ testing/
 testing*
 *.pyc
 test-datasets/
+
+# Jetbrains IDE config
+.idea/

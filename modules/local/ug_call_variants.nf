@@ -42,6 +42,14 @@ process UG_CALL_VARIANTS {
 ${examples.join('\n')}
 EOF
 
+    # Record which GPU this task was given and what else is running on it, to diagnose GPU sharing
+    {
+        echo "host: \$(hostname)"
+        echo "CUDA_VISIBLE_DEVICES: \${CUDA_VISIBLE_DEVICES:-<unset>}"
+        nvidia-smi -L || true
+        nvidia-smi || true
+    } >&2
+
     call_variants --param params.ini --fp16
     """
 }
