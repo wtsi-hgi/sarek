@@ -72,12 +72,21 @@ workflow BAM_VARIANT_CALLING_UG_DV {
     ch_postprocess_in = UG_CALL_VARIANTS.out.call_output
         .join(ch_collected_gvcf_tf)
 
-   // Extract CRAM path from [meta, cram, crai]
-   ch_cram_file = cram.map { meta, cram, crai -> cram }
+    // Extract CRAM path from [meta, cram, crai]
+    ch_cram_by_id = cram.map { meta, cram, crai ->
+        [ meta.id, cram ]
+    }
+    ch_postprocess_in = ch_postprocess_in
+        .map { meta, call_output, gvcf_tf ->
+            [ meta.id, meta, call_output, gvcf_tf ]
+        }
+        .join(ch_cram_by_id, failOnMismatch: true, failOnDuplicate: true)
+        .map { id, meta, call_output, gvcf_tf, cram ->
+            [ meta, call_output, gvcf_tf, cram ]
+        }
 
     UG_POSTPROCESS_VARIANTS (
         ch_postprocess_in,
-        ch_cram_file,
         fasta,
         fasta_fai,
         dbsnp,

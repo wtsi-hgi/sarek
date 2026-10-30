@@ -7,8 +7,7 @@ process UG_POSTPROCESS_VARIANTS {
     publishDir "${params.outdir}/variants", mode: 'copy'
 
     input:
-    tuple val(meta), path(call_output), path(gvcf_tfrecords)
-    path cram
+    tuple val(meta), path(call_output), path(gvcf_tfrecords), path(cram)
     path fasta
     path fai
     path dbsnp
@@ -40,19 +39,51 @@ process UG_POSTPROCESS_VARIANTS {
         "REFLEN > 220 and vc.isFiltered()" \
         > filters.txt
 
-    echo 'Extracting flow order...'
 
-    gatk ViewSam \
-        -I "$cram" \
-        --HEADER_ONLY true \
-        --ALIGNMENT_STATUS All \
-        --PF_STATUS All \
-        | grep "^@RG" \
-        | awk '{for (i=1;i<=NF;i++){if (\$i ~/FO:/) {print substr(\$i,4,4)}}}' \
-        | sed '1!d' \
-        > flow_order.txt
+    echo 'Checking flow orders in CRAM header...'
+
+    samtools view -H "$cram" |
+    awk '
+        \$1 == "@RG" {
+            rg++
+            found = 0
+
+            for (i=2; i<=NF; i++) {
+                if (\$i ~ /^FO:/) {
+                    fo = substr(\$i,4)
+                    found = 1
+
+                    if (first == "") {
+                        first = fo
+                    } else if (fo != first) {
+                        print "ERROR: Different flow orders found in read groups" > "/dev/stderr"
+                        print "First: " first > "/dev/stderr"
+                        print "Found: " fo > "/dev/stderr"
+                        error = 1
+                    }
+                }
+            }
+
+            if (!found) {
+                print "ERROR: Read group has no flow order: " \$0 > "/dev/stderr"
+                error = 1
+            }
+        }
+
+        END {
+            if (error || rg == 0 || first == "") {
+                if (rg == 0)
+                    print "ERROR: No read groups found in CRAM header" > "/dev/stderr"
+                exit 1
+            }
+
+            print substr(first,1,4)
+        }
+    ' > flow_order.txt
 
     echo "Flow order: \$(cat flow_order.txt)"
+
+
 
     echo 'Creating called-record list...'
 
